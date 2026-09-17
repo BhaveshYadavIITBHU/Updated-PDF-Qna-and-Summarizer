@@ -1,0 +1,33 @@
+﻿# Environments
+.venv/
+venv/
+env/
+ENV/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+
+# Secrets
+.env
+.env.local
+.env.*.local
+
+# Node / Frontend
+frontend1/node_modules/
+frontend1/build/
+frontend1/.pnp
+frontend1/.pnp.js
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# System & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
