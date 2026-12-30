@@ -1,16 +1,17 @@
 import React, { useState, useRef, useEffect } from "react";
 import "./Home.css";
 
+const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || "http://localhost:8000";
+
 function Home() {
   const [file, setFile] = useState(null);
+  const [docId, setDocId] = useState("");
   const [summary, setSummary] = useState("");
-  const [pdfText, setPdfText] = useState("");
   const [question, setQuestion] = useState("");
   const [chatHistory, setChatHistory] = useState([]);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [activeTab, setActiveTab] = useState("chat");
 
   const chatEndRef = useRef(null);
 
@@ -41,7 +42,7 @@ function Home() {
     formData.append("file", file);
 
     try {
-      const response = await fetch("http://localhost:8000/upload-pdf", {
+      const response = await fetch(`${API_BASE_URL}/upload-pdf`, {
         method: "POST",
         body: formData,
       });
@@ -55,22 +56,23 @@ function Home() {
 
       const data = JSON.parse(responseText);
 
-      if (!data.summary || !data.text) {
+      if (!data.summary || !data.doc_id) {
         throw new Error("Invalid response received from server.");
       }
 
       setSummary(data.summary);
-      setPdfText(data.text);
+      setDocId(data.doc_id);
       setProgress(100);
 
-      // System greeting message
       setChatHistory([
         {
           sender: "bot",
-          text: "Document indexed successfully! Ask me anything about this PDF.",
+          text: `Document indexed (${data.total_chunks} chunks). Ask me anything about this PDF!`,
           confidence: null,
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        }
+          route: null,
+          rewriteAttempts: 0,
+          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        },
       ]);
     } catch (error) {
       console.error(error);
@@ -82,13 +84,13 @@ function Home() {
 
   const handleQuestion = async (e) => {
     e.preventDefault();
-    if (!question.trim() || !pdfText || loading) return;
+    if (!question.trim() || !docId || loading) return;
 
     const currentQuery = question.trim();
     const userMsg = {
       sender: "user",
       text: currentQuery,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     };
 
     setChatHistory((prev) => [...prev, userMsg]);
@@ -96,12 +98,12 @@ function Home() {
     setLoading(true);
 
     try {
-      const response = await fetch("http://localhost:8000/ask-question", {
+      const response = await fetch(`${API_BASE_URL}/ask-question`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          doc_id: docId,
           question: currentQuery,
-          pdf_text: pdfText,
         }),
       });
 
@@ -114,8 +116,10 @@ function Home() {
       const botMsg = {
         sender: "bot",
         text: data.answer,
-        confidence: data.confidence,
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        confidence: typeof data.confidence === "number" ? data.confidence : null,
+        route: data.route || null,
+        rewriteAttempts: data.rewrite_attempts || 0,
+        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       };
 
       setChatHistory((prev) => [...prev, botMsg]);
@@ -124,10 +128,12 @@ function Home() {
         ...prev,
         {
           sender: "bot",
-          text: "⚠️ Error fetching answer: " + error.message,
+          text: "Error fetching answer: " + error.message,
           confidence: null,
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        }
+          route: null,
+          rewriteAttempts: 0,
+          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        },
       ]);
     } finally {
       setLoading(false);
@@ -141,7 +147,7 @@ function Home() {
         <div className="card upload-card">
           <div className="card-header">
             <h3>Document Ingestion</h3>
-            <span className="badge">{pdfText ? "Indexed" : "Idle"}</span>
+            <span className="badge">{docId ? "Indexed" : "Idle"}</span>
           </div>
 
           <div className="file-dropzone">
@@ -153,7 +159,7 @@ function Home() {
               disabled={uploading}
             />
             <label htmlFor="file-input" className="dropzone-label">
-              <div className="upload-icon">📄</div>
+              <div className="upload-icon">PDF</div>
               <p className="file-name">
                 {file ? file.name : "Click to select or drop a PDF"}
               </p>
@@ -189,7 +195,7 @@ function Home() {
           <div className="card summary-card">
             <div className="card-header">
               <h3>Executive Summary</h3>
-              <span className="badge-subtle">BART-CNN</span>
+              <span className="badge-subtle">Llama 3.3 70B · Groq</span>
             </div>
             <div className="summary-content">
               <p>{summary}</p>
@@ -203,24 +209,24 @@ function Home() {
         <div className="card chat-card">
           <div className="chat-header">
             <div>
-              <h3>Neural QA Interface</h3>
+              <h3>Agentic Hybrid-RAG Q&amp;A</h3>
               <p className="subtext">
                 {file ? `Active File: ${file.name}` : "Upload a PDF to start Q&A"}
               </p>
             </div>
-            {pdfText && (
+            {docId && (
               <div className="stats-pill">
-                <span>Tokens Ready</span>
+                <span>LangGraph Ready</span>
               </div>
             )}
           </div>
 
           <div className="chat-messages">
-            {!pdfText && (
+            {!docId && (
               <div className="empty-state">
-                <div className="empty-icon">💡</div>
+                <div className="empty-icon">Q&amp;A</div>
                 <h4>No Document Loaded</h4>
-                <p>Upload your research paper, manual, or notes on the left panel to begin semantic questioning.</p>
+                <p>Upload your research paper, manual, or notes on the left panel to begin grounded questioning.</p>
               </div>
             )}
 
@@ -230,7 +236,7 @@ function Home() {
                 className={`message-row ${msg.sender === "user" ? "user-row" : "bot-row"}`}
               >
                 <div className="avatar">
-                  {msg.sender === "user" ? "👤" : "⚡"}
+                  {msg.sender === "user" ? "U" : "AI"}
                 </div>
                 <div className="bubble">
                   <p className="bubble-text">{msg.text}</p>
@@ -238,7 +244,13 @@ function Home() {
                     <span>{msg.time}</span>
                     {msg.confidence !== null && msg.confidence !== undefined && (
                       <span className="confidence-pill">
-                        Match Score: {msg.confidence.toFixed(1)}%
+                        RRF Match: {msg.confidence.toFixed(1)}%
+                      </span>
+                    )}
+                    {msg.route && (
+                      <span className="confidence-pill">
+                        Route: {msg.route}
+                        {msg.rewriteAttempts > 0 ? ` · Rewrites: ${msg.rewriteAttempts}` : ""}
                       </span>
                     )}
                   </div>
@@ -248,7 +260,7 @@ function Home() {
 
             {loading && (
               <div className="message-row bot-row">
-                <div className="avatar">⚡</div>
+                <div className="avatar">AI</div>
                 <div className="bubble typing-bubble">
                   <div className="typing-dots">
                     <span></span>
@@ -264,15 +276,15 @@ function Home() {
           <form className="chat-input-form" onSubmit={handleQuestion}>
             <input
               type="text"
-              placeholder={pdfText ? "Ask specific questions from the PDF..." : "Please upload a PDF first..."}
+              placeholder={docId ? "Ask specific questions from the PDF..." : "Please upload a PDF first..."}
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              disabled={!pdfText || loading}
+              disabled={!docId || loading}
             />
             <button
               type="submit"
               className="send-btn"
-              disabled={!pdfText || loading || !question.trim()}
+              disabled={!docId || loading || !question.trim()}
             >
               Ask
             </button>
